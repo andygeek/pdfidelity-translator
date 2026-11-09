@@ -1,6 +1,6 @@
 FROM ghcr.io/astral-sh/uv:python3.13-bookworm-slim
 
-ARG PDFIDELITY_ENGINE_REV=b52171604dbbed41f6eae245d53c7ec2125d3e94
+ARG PDFIDELITY_ENGINE_REV=e6c3adc8c1d54d8ce53b252e8b3b3402c568fc25
 LABEL org.opencontainers.image.source="https://github.com/andygeek/pdfidelity-translator"
 LABEL org.opencontainers.image.title="PDFidelity Translator"
 LABEL com.pdfidelity.engine.revision="${PDFIDELITY_ENGINE_REV}"
