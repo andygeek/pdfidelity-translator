@@ -5,6 +5,8 @@ The engine only translates horizontal text. Text turned 90 degrees is kept as
 it is, untranslated, and text turned the other way is lost. This module works
 around that without touching the engine:
 
+- `unrotate` lays out the pages shown turned through /Rotate the way they are
+  shown. The engine ignores /Rotate, so it reads the whole page sideways.
 - `prepare` appends, for every page with sideways text worth translating, a
   copy of that page turned so the text reads horizontally. The engine then
   translates the copies like any other page.
@@ -63,6 +65,32 @@ def worth_translating(texts):
     return True
 
 
+def cropped(page):
+    return max(abs(a - b) for a, b in zip(page.cropbox, page.mediabox)) > 0.5
+
+
+def unrotate(src, dst):
+    """Write dst = src with its /Rotate pages laid out as they are shown. Returns what it did.
+
+    Such a page looks the same afterwards: a landscape page instead of a portrait
+    one shown turned. dst is written only when a page changed.
+    """
+    doc = fitz.open(src)
+    turned, skipped = [], []
+    for number in range(doc.page_count):
+        page = doc[number]
+        if not page.rotation:
+            continue
+        if cropped(page):  # remove_rotation drops the crop box: the hidden margins would show
+            skipped.append({"page": number, "reason": "cropped page"})
+            continue
+        page.remove_rotation()
+        turned.append(number)
+    if turned:
+        doc.save(dst, garbage=3, deflate=True)
+    return {"turned": turned, "skipped": skipped}
+
+
 def prepare(src, dst):
     """Write dst = src plus turned copies of the pages with sideways text. Returns the plan."""
     doc = fitz.open(src)
@@ -75,7 +103,7 @@ def prepare(src, dst):
             lines = found.get(direction, [])
             if not worth_translating([t for _, t in lines]):
                 continue
-            if page.rotation or max(abs(a - b) for a, b in zip(page.cropbox, page.mediabox)) > 0.5:
+            if page.rotation or cropped(page):
                 skipped.append({"page": number, "reason": "rotated or cropped page"})
                 continue
             wanted.append((number, direction, len(lines)))
@@ -216,6 +244,9 @@ def merge(plan, prepared_path, mono, dual=None):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="command", required=True)
+    u = sub.add_parser("unrotate", help="lay out the /Rotate pages as they are shown")
+    u.add_argument("original")
+    u.add_argument("unrotated", help="written only when a page changed")
     p = sub.add_parser("prepare", help="append turned copies of the pages with sideways text")
     p.add_argument("original")
     p.add_argument("prepared", help="written only when there is something to translate")
@@ -226,7 +257,9 @@ def main():
     m.add_argument("--mono", required=True)
     m.add_argument("--dual")
     args = ap.parse_args()
-    if args.command == "prepare":
+    if args.command == "unrotate":
+        print(json.dumps(unrotate(args.original, args.unrotated)))
+    elif args.command == "prepare":
         plan = prepare(args.original, args.prepared)
         with open(args.plan, "w") as fh:
             json.dump(plan, fh)
